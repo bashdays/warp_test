@@ -1,0 +1,43 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches:
+      - dev
+
+jobs:
+  deploy:
+    name: Deploy via SSH
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy to server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: 155.212.238.11
+          username: root
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            DEPLOY_DIR="/opt/warp_test"
+
+            if [ -d "$DEPLOY_DIR/.git" ]; then
+              echo "==> Pulling latest changes..."
+              git -C "$DEPLOY_DIR" pull origin dev
+            else
+              echo "==> Cloning repository..."
+              git clone -b dev https://github.com/bashdays/warp_test.git "$DEPLOY_DIR"
+            fi
+
+            cd "$DEPLOY_DIR"
+
+            # Copy .env if it doesn't exist yet
+            if [ ! -f .env ]; then
+              cp .env.example .env
+            fi
+
+            echo "==> Rebuilding and restarting containers..."
+            podman-compose down --remove-orphans || true
+            podman-compose up --build -d
+
+            echo "==> Deploy complete"
+            podman ps
